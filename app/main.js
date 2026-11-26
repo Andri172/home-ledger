@@ -1,47 +1,47 @@
 // HomeLedger entry point: hash routing between the five pages.
 //
 // Routes: #/ dashboard, #/transactions, #/budgets, #/goals, #/reports.
-// Views ask for a redraw by dispatching 'hl-rerender' on the window (after a
-// store change); charts are canvas, so a window resize redraws too.
+// Pages ask for a redraw by dispatching 'hl-rerender' on the window (after a
+// store change); the charts are canvas, so a window resize redraws too.
 
-import { dashboardView, transactionsView, budgetsView, goalsView, reportsView } from './views.js';
-import { resetDemoData } from './store.js';
+import { dashboardPage, transactionsPage, budgetsPage, goalsPage, reportsPage } from './views.js';
+import { clearDemoData } from './store.js';
 
-const ROUTES = {
-  '/': dashboardView,
-  '/transactions': transactionsView,
-  '/budgets': budgetsView,
-  '/goals': goalsView,
-  '/reports': reportsView,
+const PAGES = {
+  '/': dashboardPage,
+  '/transactions': transactionsPage,
+  '/budgets': budgetsPage,
+  '/goals': goalsPage,
+  '/reports': reportsPage,
 };
 
 const main = document.querySelector('#app');
-const navLinks = document.querySelectorAll('.nav a');
+const navItems = document.querySelectorAll('.nav a');
 
-function currentPath() {
+function route() {
   const hash = window.location.hash.replace(/^#/, '');
-  return ROUTES[hash] ? hash : '/';
+  return PAGES[hash] ? hash : '/';
 }
 
-function render() {
-  const path = currentPath();
-  navLinks.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + path));
-  ROUTES[path](main);
+function show() {
+  const path = route();
+  navItems.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + path));
+  PAGES[path](main);
   window.scrollTo(0, 0);
 }
 
-window.addEventListener('hashchange', render);
-window.addEventListener('hl-rerender', () => ROUTES[currentPath()](main));
+window.addEventListener('hashchange', show);
+window.addEventListener('hl-rerender', () => PAGES[route()](main));
 
 let resizeTimer;
 window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => ROUTES[currentPath()](main), 180);
+  resizeTimer = setTimeout(() => PAGES[route()](main), 180);
 });
 
 document.querySelector('#reset-demo').addEventListener('click', () => {
-  resetDemoData();
+  clearDemoData();
   window.dispatchEvent(new CustomEvent('hl-rerender'));
 });
 
-render();
+show();

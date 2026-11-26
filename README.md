@@ -12,7 +12,7 @@ HomeLedger is a working household budget site for one family — the Harpers —
 - **Goals** — three savings goals with progress, remaining amounts and working contribution forms.
 - **Reports** — an income-vs-spending trend, a category table against last month, and insights computed from the data (biggest category, biggest change, most-visited merchant, best month).
 
-All figures are computed from one seeded six-month transaction history (`app/data.js`), so every page agrees with every other. Changes made on the site persist in the browser's localStorage as an overlay on the seed data; the footer's "Reset demo data" button clears them. On a phone the layout stacks and the navigation becomes a bottom bar.
+Every number on the site is computed from one seeded six-month transaction history (`app/data.js`), so the dashboard, the budgets and the reports always agree with each other. Edits made on the site persist in the browser's localStorage as an overlay on the seed data, and the footer's "Reset demo data" button clears them. On a phone the layout stacks and the navigation becomes a bottom bar.
 
 The hand-in program, `main.ts`, copies `app/` and `screenshots/` to the output directory and writes the dossier with the vendored `vendor/makefun-frontend.ts` library, unchanged.
 

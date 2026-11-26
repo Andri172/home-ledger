@@ -1,129 +1,133 @@
 // HomeLedger store: the demo history plus whatever the household changes.
 //
-// The seed data never changes. Edits made on the site (an added or deleted
-// transaction, a new budget limit, a goal contribution) are kept as a small
+// The seed data never changes. Edits made on the site — an added or deleted
+// transaction, a new budget limit, a goal contribution — are kept as a small
 // overlay in localStorage, so the site remembers them between visits and the
 // "Reset demo data" button in the footer can wipe them away again.
 
-import { CATEGORIES, GOALS, MONTHS, TRANSACTIONS } from './data.js';
+import { CATS, SAVING_GOALS, MONTH_LIST, ALL_TRANSACTIONS } from './data.js';
 
-const STORAGE_KEY = 'homeledger-overlay-v1';
+const SAVE_KEY = 'homeledger-overlay-v1';
 
-function loadOverlay() {
+function readSaved() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(SAVE_KEY);
     if (raw) return JSON.parse(raw);
   } catch { /* storage unavailable: run on seed data alone */ }
   return { added: [], deletedIds: [], limits: {}, contributions: {} };
 }
 
-const overlay = loadOverlay();
+const saved = readSaved();
 
-function saveOverlay() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(overlay)); } catch { /* ignore */ }
+function persistSaved() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(saved)); } catch { /* ignore */ }
 }
 
-export const state = {
-  month: MONTHS[MONTHS.length - 1],
+export const ui = {
+  month: MONTH_LIST[MONTH_LIST.length - 1],
   txFilter: { query: '', category: 'all' },
 };
 
-export function setMonth(month) {
-  if (MONTHS.includes(month)) state.month = month;
+export function chooseMonth(month) {
+  if (MONTH_LIST.includes(month)) ui.month = month;
 }
 
-export function allTransactions() {
-  const deleted = new Set(overlay.deletedIds);
-  return [...TRANSACTIONS, ...overlay.added].filter((t) => !deleted.has(t.id));
+export function visibleTransactions() {
+  const deleted = new Set(saved.deletedIds);
+  return [...ALL_TRANSACTIONS, ...saved.added].filter((t) => !deleted.has(t.id));
 }
 
-export function transactionsFor(month) {
-  return allTransactions()
+export function transactionsIn(month) {
+  return visibleTransactions()
     .filter((t) => t.month === month)
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
 
-export function addTransaction({ date, name, category, amount }) {
+export function recordTransaction({ date, name, category, amount }) {
   const tx = {
+    amount,
+    category,
+    date,
     id: 'user-' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36),
-    date, month: date.slice(0, 7), name, category, amount,
+    month: date.slice(0, 7),
+    name,
   };
-  overlay.added.push(tx);
-  saveOverlay();
+  saved.added.push(tx);
+  persistSaved();
   return tx;
 }
 
-export function deleteTransaction(id) {
-  if (id.startsWith('user-')) overlay.added = overlay.added.filter((t) => t.id !== id);
-  else overlay.deletedIds.push(id);
-  saveOverlay();
+export function removeTransaction(id) {
+  if (id.startsWith('user-')) saved.added = saved.added.filter((t) => t.id !== id);
+  else saved.deletedIds.push(id);
+  persistSaved();
 }
 
-export function categoryById(id) {
-  return CATEGORIES.find((c) => c.id === id) ?? CATEGORIES[0];
+export function findCategory(id) {
+  return CATS.find((c) => c.id === id) ?? CATS[0];
 }
 
-export function limitFor(categoryId) {
-  return overlay.limits[categoryId] ?? categoryById(categoryId).limit;
+export function budgetLimit(categoryId) {
+  return saved.limits[categoryId] ?? findCategory(categoryId).limit;
 }
 
-export function setLimit(categoryId, limit) {
-  overlay.limits[categoryId] = limit;
-  saveOverlay();
+export function saveLimit(categoryId, limit) {
+  saved.limits[categoryId] = limit;
+  persistSaved();
 }
 
-export function totals(month) {
+export function monthTotals(month) {
   let income = 0;
   let spent = 0;
-  for (const t of allTransactions()) {
+  for (const t of visibleTransactions()) {
     if (t.month !== month) continue;
     if (t.amount >= 0) income += t.amount; else spent -= t.amount;
   }
   return { income, spent, left: income - spent, savingsRate: income > 0 ? ((income - spent) / income) * 100 : 0 };
 }
 
-export function categoryTotals(month) {
+export function spendingByCategory(month) {
   const sums = new Map();
-  for (const t of allTransactions()) {
+  for (const t of visibleTransactions()) {
     if (t.month !== month || t.amount >= 0) continue;
     sums.set(t.category, (sums.get(t.category) ?? 0) - t.amount);
   }
-  return CATEGORIES
+  return CATS
     .filter((c) => c.id !== 'income')
-    .map((c) => ({ category: c, spent: Math.round((sums.get(c.id) ?? 0) * 100) / 100, limit: limitFor(c.id) }))
+    .map((c) => ({ category: c, spent: Math.round((sums.get(c.id) ?? 0) * 100) / 100, limit: budgetLimit(c.id) }))
     .sort((a, b) => b.spent - a.spent);
 }
 
-export function cashflowSeries() {
-  return MONTHS.map((m) => ({ month: m, ...totals(m) }));
+export function monthlyCashflow() {
+  return MONTH_LIST.map((m) => ({ month: m, ...monthTotals(m) }));
 }
 
-export function goalsWithProgress() {
-  return GOALS.map((g) => {
-    const extra = overlay.contributions[g.id] ?? 0;
-    const saved = g.saved + extra;
-    return { ...g, saved, extra, pct: Math.min(100, (saved / g.target) * 100), remaining: Math.max(0, g.target - saved) };
+export function goalProgress() {
+  return SAVING_GOALS.map((g) => {
+    const extra = saved.contributions[g.id] ?? 0;
+    const total = g.saved + extra;
+    return { ...g, saved: total, extra, pct: Math.min(100, (total / g.target) * 100), remaining: Math.max(0, g.target - total) };
   });
 }
 
-export function addContribution(goalId, amount) {
-  overlay.contributions[goalId] = (overlay.contributions[goalId] ?? 0) + amount;
-  saveOverlay();
+export function addToGoal(goalId, amount) {
+  saved.contributions[goalId] = (saved.contributions[goalId] ?? 0) + amount;
+  persistSaved();
 }
 
-export function resetDemoData() {
-  try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
-  overlay.added = [];
-  overlay.deletedIds = [];
-  overlay.limits = {};
-  overlay.contributions = {};
+export function clearDemoData() {
+  try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
+  saved.added = [];
+  saved.deletedIds = [];
+  saved.limits = {};
+  saved.contributions = {};
 }
 
-export function money(n) {
+export function formatMoney(n) {
   const sign = n < 0 ? '-' : '';
   return sign + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-export function moneyShort(n) {
+export function shortMoney(n) {
   return '$' + Math.round(n).toLocaleString('en-US');
 }
